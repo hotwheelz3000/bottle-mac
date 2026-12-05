@@ -162,7 +162,12 @@ final class WineManager {
         // Only the libraries are needed, not the whole template app.
         code = try await run(
             URL(fileURLWithPath: "/usr/bin/tar"),
-            ["-xf", templateArchive.path, "-C", work.path, "--include", "*/Contents/Frameworks/*.dylib"],
+            [
+                "-xf", templateArchive.path, "-C", work.path,
+                "--include", "*/Contents/Frameworks/*.dylib",
+                // Skip GStreamer's and the renderers' copies; only the top-level libraries are used.
+                "--exclude", "*.framework/*", "--exclude", "*/renderer/*",
+            ],
             env: [:],
             quiet: true
         )
