@@ -4,20 +4,25 @@ A small CrossOver-style Mac app for running Windows games with Wine. Made for an
 
 ## What it does
 
-- Downloads Wine (Gcenx's macOS builds) into the app's own folder.
-- Makes **bottles**: separate Windows setups, one per game.
-- **C++ Runtimes**: installs Microsoft's Visual C++ 2015-2022 runtime (64 and 32-bit) in a bottle.
-- **DXVK**: installs DXVK for macOS (DirectX 10/11 through Vulkan/MoltenVK and Metal) in a bottle.
-- **Add Game**: pick a game's `.exe` from anywhere (an external drive is fine); it stays where it is.
-- **Play**: launches the game with its launch options (`-dx11` by default).
-- Wine Settings, the bottle's C: drive, and Stop (quits everything running in a bottle).
+A CrossOver-style window: bottles on the left, the bottle's games as icons in the middle, the bottle's details and controls on the right.
+
+- **Two Wine engines** (Settings, or the gear at the bottom of the sidebar):
+  - **CrossOver 24 Wine**: Wine built from CrossOver 24's source (Sikarugir's WineCX engine) with Sikarugir's helper libraries and MoltenVK 1.4.1.
+  - **Wine (latest)**: Gcenx's macOS builds of the newest Wine.
+- **Bottles**: separate Windows setups, one per game. Each bottle remembers its engine.
+- **C++ Runtimes**: Microsoft's Visual C++ 2015-2022 (64 and 32-bit).
+- **DXVK**: DXVK for macOS (its `dxgi.dll` is left out; Wine's own works better on the Mac).
+- **Games**: add a game's `.exe` from anywhere (it stays where it is). Double-click to play. Per game: launch options, graphics (Wine DirectX through Vulkan, or DXVK), FPS overlay (DXVK), and the Unreal Engine shader fix.
+- **Run Command**: run any installer or Windows program once in a bottle.
 
 ## Running Stray
 
-1. Download Wine, then make a bottle called `Stray`.
-2. In the bottle, install **C++ Runtimes** and **DXVK**.
-3. **Add Game...** and pick `Stray.exe` in your Stray folder.
-4. Click **Play**. Keep `-dx11`: Stray runs in DirectX 11 by default, and DirectX 12 only adds ray tracing.
+1. Download **CrossOver 24 Wine**, then make a bottle with it.
+2. Install **C++ Runtimes** in the bottle.
+3. **Add Game** and pick `Stray.exe`. Keep graphics on **Wine DirectX (Vulkan)** and the **Unreal Engine shader fix** on (both are set automatically).
+4. Double-click Stray. The first launch builds shaders and can sit on a black screen for a few minutes. Setting graphics to Low in the game helps.
+
+Stray uses geometry shaders, which Metal doesn't have, so DXVK shows a black screen with it. Some effects are missing with Wine DirectX too.
 
 ## Download
 
@@ -43,7 +48,8 @@ xattr -dr com.apple.quarantine "/Applications/Bottle.app"
 ## Where things live
 
 ```
-~/Library/Application Support/Bottle/Runtime   (Wine)
+~/Library/Application Support/Bottle/Runtime           (Wine latest)
+~/Library/Application Support/Bottle/Engines/WineCX24  (CrossOver 24 Wine)
 ~/Library/Application Support/Bottle/Bottles   (one folder per bottle)
 ```
 
@@ -61,4 +67,4 @@ The version is `CFBundleShortVersionString` in `Resources/Info.plist`. The build
 
 ## Credits
 
-Wine builds by [Gcenx](https://github.com/Gcenx/macOS_Wine_builds). Wine on the Mac exists thanks to CodeWeavers, makers of CrossOver.
+Wine builds by [Gcenx](https://github.com/Gcenx/macOS_Wine_builds). CrossOver 24 Wine engine and helper libraries from [Sikarugir](https://github.com/Sikarugir-App). Wine on the Mac exists thanks to CodeWeavers, makers of CrossOver.
