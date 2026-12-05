@@ -2,13 +2,22 @@
 
 A small CrossOver-style Mac app for running Windows games with Wine. Made for an Intel iMac first; the app itself is universal (Intel and Apple Silicon).
 
-## What it does (version 1.0)
+## What it does
 
 - Downloads Wine (Gcenx's macOS builds) into the app's own folder.
 - Makes **bottles**: separate Windows setups, one per game.
-- Opens Wine Settings, the bottle's C: drive, and stops everything running in a bottle.
+- **C++ Runtimes**: installs Microsoft's Visual C++ 2015-2022 runtime (64 and 32-bit) in a bottle.
+- **DXVK**: installs DXVK for macOS (DirectX 10/11 through Vulkan/MoltenVK and Metal) in a bottle.
+- **Add Game**: pick a game's `.exe` from anywhere (an external drive is fine); it stays where it is.
+- **Play**: launches the game with its launch options (`-dx11` by default).
+- Wine Settings, the bottle's C: drive, and Stop (quits everything running in a bottle).
 
-Coming next: Visual C++ runtimes, DXVK (DirectX 11), adding a game's `.exe` and a Play button. First target: Stray (`-dx11`).
+## Running Stray
+
+1. Download Wine, then make a bottle called `Stray`.
+2. In the bottle, install **C++ Runtimes** and **DXVK**.
+3. **Add Game...** and pick `Stray.exe` in your Stray folder.
+4. Click **Play**. Keep `-dx11`: Stray runs in DirectX 11 by default, and DirectX 12 only adds ray tracing.
 
 ## Download
 
@@ -38,7 +47,7 @@ xattr -dr com.apple.quarantine "/Applications/Bottle.app"
 ~/Library/Application Support/Bottle/Bottles   (one folder per bottle)
 ```
 
-Deleting a bottle in the app moves its folder to the Trash.
+Each bottle keeps its games and what's installed in `bottle.json`. Deleting a bottle in the app moves its folder to the Trash; game folders added from elsewhere aren't touched.
 
 ## Building
 
