@@ -1,0 +1,137 @@
+name: Build DMG
+
+# Every branch builds, so compile errors show up before main. Only main
+# publishes the "latest" release; a branch build keeps its DMG as a run
+# artifact. Dependabot branches don't build (they open PRs instead).
+on:
+  push:
+    branches: ['**', '!dependabot/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push to the same branch cancels the older run. Runs on main are never
+# cancelled, so the release is never left half made.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ENV_HINTS: "1"
+  APP_NAME: Bottle
+  PLIST: Resources/Info.plist
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the whole history, to count the builds of this version
+
+      - name: Check toolchain
+        id: xcode
+        run: |
+          swift --version
+          echo "version=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v5
+        with:
+          path: .build
+          key: spm-mac-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.swift') }}-${{ hashFiles('Sources/**') }}
+          restore-keys: |
+            spm-mac-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.swift') }}-
+
+      # SwiftLint errors (force_try, force_cast) stop the run; warnings show as notes.
+      - name: Lint
+        run: |
+          brew install swiftlint
+          swiftlint lint --reporter github-actions-logging
+
+      # Version is CFBundleShortVersionString in Resources/Info.plist (change it by
+      # hand). The build number counts the commits in a row with that version.
+      - name: Stamp version and build number
+        id: info
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw "$PLIST")
+          ver_at() { git show "$1:$PLIST" 2>/dev/null | awk '/CFBundleShortVersionString/{getline; gsub(/.*<string>|<\/string>.*/,""); print; exit}'; }
+          build=0
+          for c in $(git rev-list --first-parent HEAD); do
+            [ "$(ver_at "$c")" = "$version" ] || break
+            build=$((build + 1))
+          done
+          [ "$build" -gt 0 ] || build=1
+          plutil -replace CFBundleVersion -string "$build" "$PLIST"
+          label="Version $version"
+          if [ "$build" -gt 1 ]; then label="$label (build $build)"; fi
+          cat > "Sources/$APP_NAME/BuildInfo.swift" <<EOF
+          /// Written by the Build DMG workflow.
+          enum BuildInfo {
+              static let label = "$label"
+          }
+          EOF
+          file="$APP_NAME-$version"
+          if [ "$build" -gt 1 ]; then file="$file-$build"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "$label -> $file.dmg"
+
+      # One binary for both Intel and Apple Silicon Macs.
+      - name: Build universal binary
+        run: |
+          set -o pipefail
+          if ! swift build -c release --arch arm64 --arch x86_64 2>&1 | tee build.log; then
+            grep -E "error:" build.log | sort -u | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
+
+      - name: Make .app and DMG
+        run: bash scripts/make-app.sh "${{ steps.info.outputs.file }}"
+
+      # Stamps the DMG with Los Angeles wall-clock time (see the iOS template for why).
+      - name: Stamp DMG time
+        id: stamp
+        run: |
+          la_now=$(TZ=America/Los_Angeles date +%Y%m%d%H%M.%S)
+          TZ=UTC touch -t "$la_now" "dist/${{ steps.info.outputs.file }}.dmg"
+          echo "label=$(TZ=America/Los_Angeles date '+%b %-d, %Y %-I:%M %p')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.info.outputs.file }}
+          path: dist/${{ steps.info.outputs.file }}.dmg
+          if-no-files-found: error
+
+      # Every build of main replaces the "latest" release, so the DMG has a plain
+      # download link. A release left as a draft is published at the end.
+      - name: Publish as latest release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          file: ${{ steps.info.outputs.file }}
+          version: ${{ steps.info.outputs.version }}
+          build: ${{ steps.info.outputs.build }}
+          label: ${{ steps.stamp.outputs.label }}
+        run: |
+          title="$APP_NAME $version"
+          if [ "$build" -gt 1 ]; then title="$title (build $build)"; fi
+          {
+            if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md; echo; fi
+            echo "Built from ${GITHUB_SHA::7} on $label (Los Angeles time)."
+            echo
+            echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/$file.dmg"
+          } > release-notes.txt
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "dist/$file.dmg" \
+            --title "$title" \
+            --notes-file release-notes.txt \
+            --latest
+          gh release edit latest --draft=false
+          echo "DMG: https://github.com/$GITHUB_REPOSITORY/releases/download/latest/$file.dmg"
