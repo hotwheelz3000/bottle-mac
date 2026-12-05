@@ -39,7 +39,7 @@ jobs:
           echo "version=$(xcodebuild -version | head -1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
 
       - name: Cache SwiftPM build
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .build
           key: spm-mac-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.swift') }}-${{ hashFiles('Sources/**') }}
