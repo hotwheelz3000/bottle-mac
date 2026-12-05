@@ -364,10 +364,7 @@ final class WineManager {
             let windows = bottle.driveC.appendingPathComponent("windows", isDirectory: true)
             let targets = ["x64": "system32", "x32": "syswow64"]
             var installed = Set<String>()
-            guard let walker = fileManager.enumerator(at: work, includingPropertiesForKeys: nil) else {
-                throw BottleError("Couldn't read the DXVK download")
-            }
-            for case let dll as URL in walker where dll.pathExtension.lowercased() == "dll" {
+            for dll in Self.dllFiles(in: work) {
                 let arch = dll.deletingLastPathComponent().lastPathComponent
                 guard let folder = targets[arch] else { continue }
                 let destinationDir = windows.appendingPathComponent(folder, isDirectory: true)
@@ -385,6 +382,14 @@ final class WineManager {
         } catch {
             append("Error: \(error.localizedDescription)")
         }
+    }
+
+    /// Every .dll under `folder`. Kept synchronous: folder enumerators can't be iterated in async code.
+    private nonisolated static func dllFiles(in folder: URL) -> [URL] {
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else {
+            return []
+        }
+        return walker.compactMap { $0 as? URL }.filter { $0.pathExtension.lowercased() == "dll" }
     }
 
     // MARK: - Games
